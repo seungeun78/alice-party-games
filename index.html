@@ -608,6 +608,12 @@ textarea { min-height: 68px; resize: vertical; }
   box-shadow: 0 3px 0 #236a92; white-space: nowrap;
 }
 .invite-btn:active { transform: translateY(2px); box-shadow: none; }
+.invite-btn.invite-qr {
+  flex: 0 0 auto; padding: 0 16px;
+  background: linear-gradient(135deg, #facc15, #fbbf24);
+  color: #2a1d00;
+  box-shadow: 0 3px 0 #9a7b0a;
+}
 @media (max-width: 360px) {
   .room-chip .room-label { display: none; }
   .invite-btn { font-size: 14.5px; }
@@ -618,7 +624,11 @@ textarea { min-height: 68px; resize: vertical; }
   background: #ffffff; border-radius: 16px;
   box-shadow: 0 0 0 4px rgba(56,189,248,0.45), 0 10px 30px rgba(0,0,0,0.35);
 }
-.qr-box svg { display: block; width: 100%; height: auto; border-radius: 4px; }
+.qr-box img {
+  display: block; width: 100%; height: auto; border-radius: 6px;
+  -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto;
+}
+.qr-hint { text-align: center; font-size: 13px; color: var(--muted); line-height: 1.5; margin: 8px 0 0; }
 .invite-room-line { text-align: center; font-size: 14px; color: var(--muted); margin-top: 6px; }
 .invite-room-line strong {
   font-family: 'Jua', 'Pretendard', sans-serif; font-size: 24px;
@@ -656,7 +666,8 @@ textarea { min-height: 68px; resize: vertical; }
     <span class="room-label">🚪 방 코드</span>
     <strong id="roomCode">----</strong>
   </button>
-  <button class="invite-btn" id="inviteBtn" onclick="openInviteModal()">📱 QR로 친구 초대</button>
+  <button class="invite-btn invite-share" id="shareBtn" onclick="shareInvite()">📤 공유</button>
+  <button class="invite-btn invite-qr" id="inviteBtn" onclick="openInviteModal()">📱 QR</button>
 </div>
 
 <main class="wrap">
@@ -925,11 +936,12 @@ textarea { min-height: 68px; resize: vertical; }
 <div class="modal-bg" id="inviteModal" role="dialog" aria-modal="true" aria-labelledby="inviteTitle" onclick="if(event.target===this)closeInviteModal()">
   <div class="modal-sheet invite-sheet">
     <div class="modal-head">
-      <h3 id="inviteTitle">📱 QR로 친구 초대</h3>
+      <h3 id="inviteTitle">📱 QR 초대</h3>
       <button class="icon-btn" style="width:38px;height:38px;font-size:16px;" onclick="closeInviteModal()" aria-label="닫기">✕</button>
     </div>
     <p class="muted" style="margin-top:0; text-align:center; line-height:1.45;">친구 폰 카메라로 QR을 찍으면<br>가입·설치 없이 이 게임방이 바로 열려요!</p>
     <div class="qr-box"><div id="qrSvg"></div></div>
+    <p class="qr-hint">👆 QR을 꾸욱 누르면 사진으로 저장하거나<br>카카오톡·문자로 바로 전달할 수 있어요.</p>
     <div class="invite-room-line">방 코드 <strong id="inviteRoomCode">----</strong></div>
     <div class="invite-url" id="inviteUrl"></div>
     <div class="row" style="justify-content:center; margin-bottom:4px;">
@@ -2856,25 +2868,66 @@ function renderRoomUI() {
   const jr = document.getElementById('joinRoomInput');
   if (jr) jr.placeholder = `다른 방 코드 입력 (예: ${roomCode})`;
 }
+function buildQrPoster() {
+  const url = getInviteUrl();
+  const W = 720, H = 980;
+  const canvas = document.createElement('canvas');
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('no canvas 2d context');
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#0d0f15';
+  ctx.font = '700 46px "Jua", "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+  ctx.fillText('같이 게임해요!', W / 2, 100);
+  ctx.fillStyle = '#475569';
+  ctx.font = '600 26px "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+  ctx.fillText('앨리스 팀게임 오락실', W / 2, 146);
+
+  const qr = qrcode(0, 'M');
+  qr.addData(url);
+  qr.make();
+  const n = qr.getModuleCount();
+  const area = 480;
+  const cell = Math.max(4, Math.floor(area / n));
+  const size = cell * n;
+  const ox = Math.round((W - size) / 2);
+  const oy = Math.round(205 + (area - size) / 2);
+  ctx.fillStyle = '#0d0f15';
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (qr.isDark(r, c)) ctx.fillRect(ox + c * cell, oy + r * cell, cell, cell);
+    }
+  }
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(ox - 26, oy - 26, size + 52, size + 52);
+
+  ctx.fillStyle = '#1d4ed8';
+  ctx.font = '700 58px "Jua", "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+  ctx.fillText('방 코드 ' + roomCode, W / 2, 790);
+
+  ctx.fillStyle = '#64748b';
+  ctx.font = '400 20px "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+  ctx.fillText(url, W / 2, 852);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '500 21px "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif';
+  ctx.fillText('미니게임 15종 · 스피드 퀴즈쇼 · 돌림판 추첨', W / 2, 930);
+  return canvas;
+}
+let qrPosterDataUrl = '';
 function renderInviteQR() {
   const box = document.getElementById('qrSvg');
   if (!box) return;
-  const url = getInviteUrl();
   try {
-    const qr = qrcode(0, 'M');
-    qr.addData(url);
-    qr.make();
-    const n = qr.getModuleCount();
-    const quiet = 4;
-    const total = n + quiet * 2;
-    let path = '';
-    for (let r = 0; r < n; r++) {
-      for (let c = 0; c < n; c++) {
-        if (qr.isDark(r, c)) path += `M${c + quiet} ${r + quiet}h1v1h-1z`;
-      }
-    }
-    box.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${total} ${total}" shape-rendering="crispEdges" role="img" aria-label="초대 QR 코드"><rect width="${total}" height="${total}" fill="#ffffff"/><path d="${path}" fill="#0d0f15"/></svg>`;
+    const canvas = buildQrPoster();
+    qrPosterDataUrl = canvas.toDataURL('image/png');
+    box.innerHTML = `<img id="qrImg" src="${qrPosterDataUrl}" alt="초대 QR 코드 — 방 코드 ${roomCode}" width="720" height="980">`;
   } catch (e) {
+    qrPosterDataUrl = '';
     box.innerHTML = '<div class="muted" style="padding:20px 0; text-align:center;">QR을 만들 수 없어요</div>';
   }
 }
@@ -2897,6 +2950,7 @@ function showCopyToast(msg) {
   if (t) t.textContent = msg;
 }
 async function copyInviteLink() {
+  if (!document.getElementById('inviteModal').classList.contains('open')) openInviteModal();
   const url = getInviteUrl();
   let ok = false;
   try {
@@ -2922,9 +2976,24 @@ async function copyInviteLink() {
 }
 async function shareInvite() {
   const url = getInviteUrl();
+  const text = `같이 게임해요! 방 코드 ${roomCode} — QR 찍고 바로 입장 🎮`;
+  try {
+    const canvas = buildQrPoster();
+    const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+    if (blob) {
+      const file = new File([blob], `party-game-${roomCode}.png`, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: '앨리스 팀게임 오락실', text });
+        showCopyToast('✅ QR 이미지를 공유했어요.');
+        return;
+      }
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
   if (navigator.share) {
     try {
-      await navigator.share({ title: '앨리스 팀게임 오락실', text: `같이 게임해요! 방 코드 ${roomCode} — QR 찍고 바로 입장 🎮`, url });
+      await navigator.share({ title: '앨리스 팀게임 오락실', text, url });
       showCopyToast('✅ 공유 창을 열었어요.');
       return;
     } catch (e) {
