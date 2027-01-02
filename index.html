@@ -1213,7 +1213,34 @@ function showStageResult(gameKey, emoji, headline, detail, pts) {
 }
 
 // === Mini-Games ===
+// 게임 카드를 누르면 먼저 준비 화면이 뜨고, "▶ 시작" 버튼을 눌러야 실제로 시작됩니다.
+const GAME_READY = {
+  tap:    { title: '👆 연타왕',       emoji: '👆', desc: '시작 버튼을 누르면 10초가 바로 시작돼요! 그동안 TAP! 버튼을 최대한 많이 두드리세요.' },
+  mole:   { title: '🐹 두더지 잡기',  emoji: '🐹', desc: '🐹 +15점 · 👑 +40점 · 💣 -20점\n시작 버튼을 누르면 15초가 시작돼요!' },
+  color:  { title: '🎨 다른 색 찾기',  emoji: '🎨', desc: '미묘하게 다른 색 칸 하나를 찾으세요.\n시작 버튼을 누르면 20초가 시작돼요!' },
+  strup:  { title: '🌈 스트룹 챌린지', emoji: '🌈', desc: '글자 내용이 아니라 칠해진 색을 누르세요.\n시작 버튼을 누르면 30초가 시작돼요!' },
+  bomb:   { title: '💣 폭탄 돌리기',  emoji: '💣', desc: '시작 버튼을 누르면 폭탄이 돌아가기 시작해요!\n폭발 시간은 비밀이에요.' },
+  memory: { title: '🔢 숫자 기억력',  emoji: '🔢', desc: '점점 길어지는 숫자 순서를 그대로 따라 누르세요.\n시작 버튼을 누르면 숫자가 나와요!' },
+  bingo:  { title: '🟦 3×3 빙고',    emoji: '🟦', desc: '불린 숫자를 얼른 찾아 한 줄을 완성하세요.\n시작 버튼을 누르면 숫자가 불려요!' },
+  cards:  { title: '🃏 카드 짝 맞추기', emoji: '🃏', desc: '뒤집어서 같은 그림 8쌍을 찾으세요.\n시작 버튼을 누르면 시간이 재져요!' }
+};
 function startGame(key) {
+  const info = GAME_READY[key];
+  if (!info) { launchGame(key); return; }
+  openStage(info.title, '준비');
+  document.getElementById('stageBody').innerHTML = `
+    <div class="result-card">
+      <div class="result-flag">${info.emoji}</div>
+      <div class="result-title">${esc(info.title)}</div>
+      <div class="result-sub" style="white-space:pre-line;">${esc(info.desc)}</div>
+      <div class="row" style="justify-content:center; gap:10px; margin-top:14px;">
+        <button class="btn btn-yellow" id="gameStartBtn" style="min-width:210px; min-height:60px; font-size:22px;">▶ 시작</button>
+        <button class="btn btn-ghost" onclick="closeStage()">목록으로</button>
+      </div>
+    </div>`;
+  document.getElementById('gameStartBtn').onclick = () => launchGame(key);
+}
+function launchGame(key) {
   if (key === 'tap') gameTap();
   else if (key === 'stop10') gameStop10();
   else if (key === 'mole') gameMole();
@@ -1234,29 +1261,27 @@ function startGame(key) {
 // 1) 연타왕
 function gameTap() {
   openStage('👆 연타왕', '10.0s');
-  let count = 0, started = false, endAt = 0;
+  let count = 0, endAt = performance.now() + 10000;
   const body = document.getElementById('stageBody');
   body.innerHTML = `
-    <div class="muted" style="margin-bottom:8px;">첫 탭과 동시에 10초 시작!</div>
+    <div class="muted" style="margin-bottom:8px;">10초 동안 최대한 많이 두드리세요!</div>
     <div class="big-number" id="tapCnt">0</div>
     <div style="height:26px;"></div>
     <button class="tap-big-btn" id="tapBtn">TAP!</button>
   `;
+  stageInterval = setInterval(() => {
+    const left = Math.max(0, (endAt - performance.now()) / 1000);
+    const t = document.getElementById('stageTimer');
+    if (t) t.textContent = left.toFixed(1) + 's';
+    if (left <= 0) {
+      const pts = count * 5;
+      showStageResult('tap', '👆', `${count}회 성공!`, '초당 ' + (count/10).toFixed(1) + '회 연타', pts);
+    }
+  }, 60);
   const btn = document.getElementById('tapBtn');
   btn.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    if (!started) {
-      started = true;
-      endAt = performance.now() + 10000;
-      stageInterval = setInterval(() => {
-        const left = Math.max(0, (endAt - performance.now()) / 1000);
-        document.getElementById('stageTimer').textContent = left.toFixed(1) + 's';
-        if (left <= 0) {
-          const pts = count * 5;
-          showStageResult('tap', '👆', `${count}회 성공!`, '초당 ' + (count/10).toFixed(1) + '회 연타', pts);
-        }
-      }, 60);
-    }
+    if (performance.now() >= endAt) return;
     count++;
     document.getElementById('tapCnt').textContent = count;
     beep(360 + Math.min(count * 8, 520), 0.04, 'triangle', 0.08);
